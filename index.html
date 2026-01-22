@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>YMM4 Ultra - Final Custom 2026</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;900&family=Mochiy+Pop+One&family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@900&family=DotGothic16&family=Hachi+Maru+Pop&family=Reggae+One&family=Sawarabi+Mincho&family=Stick&family=Potta+One&family=Train+One&family=Kaisei+Tokumin:wght@800&family=Yuji+Syuku&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg-color: #f0f0f0; --border-color: #bbb; --header-bg: #e1e1e1; --timeline-bg: #ffffff; --layer-name-bg: #e8e8e8; --accent-red: #ff0000; --selection-blue: #3498db; --menu-hover: #91c9f7; }
+        body, html { margin: 0; padding: 0; height: 100%; font-family: "Meiryo", sans-serif; overflow: hidden; background-color: var(--bg-color); user-select: none; }
+        .container { display: flex; flex-direction: column; height: 100vh; }
+        #canvas { background: #000; max-width: 95%; max-height: 70%; box-shadow: 0 0 15px rgba(0,0,0,0.5); cursor: crosshair; }
+        .menu-bar { height: 30px; background: #eee; border-bottom: 1px solid #ccc; display: flex; align-items: center; padding: 0 5px; font-size: 12px; z-index: 2000; }
+        .menu-item-root { position: relative; padding: 4px 10px; cursor: pointer; }
+        .menu-item-root:hover { background: var(--menu-hover); }
+        .dropdown { display: none; position: absolute; top: 100%; left: 0; background: #f2f2f2; border: 1px solid #ababab; box-shadow: 2px 2px 5px rgba(0,0,0,0.2); min-width: 200px; z-index: 2001; }
+        .menu-item-root.active .dropdown { display: block; }
+        .dropdown-item { padding: 8px 15px; white-space: nowrap; border-bottom: 1px solid #eee; color: #000; cursor: pointer; }
+        .dropdown-item:hover { background: var(--selection-blue); color: white; }
+        .main-section { display: flex; flex: 1; min-height: 0; border-bottom: 1px solid #888; }
+        .preview-area { flex: 1; display: flex; flex-direction: column; background: #d0d0d0; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+        .preview-controls { width: 100%; background: var(--header-bg); height: 40px; display: flex; align-items: center; padding: 0 10px; border-bottom: 1px solid var(--border-color); gap: 15px; }
+        .sub-toolbar { width: 100%; height: 42px; background: #eef4fb; border-bottom: 1px solid #ccc; display: flex; align-items: center; padding: 0 10px; gap: 5px; overflow-x: auto; }
+        .st-btn { font-size: 11px; cursor: pointer; padding: 5px 10px; border: 1px solid #ccc; background: #fff; border-radius: 3px; white-space: nowrap; }
+        .property-panel { width: 320px; background: #fdfdfd; border-left: 1px solid var(--border-color); overflow-y: auto; font-size: 12px; }
+        .prop-header { background: #eee; padding: 6px 10px; font-weight: bold; border-bottom: 1px solid #ddd; }
+        .prop-content { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+        .prop-row { display: flex; align-items: center; min-height: 26px; }
+        .prop-label { width: 90px; }
+        .prop-input-wrap { flex: 1; display: flex; align-items: center; gap: 5px; }
+        .prop-input-wrap input, .prop-input-wrap select { width: 100%; font-size: 11px; padding: 2px; }
+        .timeline-section { height: 35%; background: var(--timeline-bg); display: flex; flex-direction: column; min-height: 200px; }
+        .timeline-scroll-container { flex: 1; overflow-x: auto; overflow-y: hidden; position: relative; }
+        .timeline-content { width: 8640000px; position: relative; height: 100%; }
+        .layer-row { display: flex; height: 32px; border-bottom: 1px solid #ccc; }
+        .layer-name { width: 100px; background: var(--layer-name-bg); border-right: 1px solid var(--border-color); position: sticky; left: 0; z-index: 30; font-size: 11px; display: flex; align-items: center; padding-left: 8px; }
+        .track { position: relative; flex: 1; }
+        #playhead-container { position: absolute; top: 0; left: 100px; width: 1px; height: 100%; z-index: 100; pointer-events: none; }
+        .playhead-line { position: absolute; top: 0; left: 0; width: 1px; height: 100%; background: var(--accent-red); }
+        .playhead-line::after { content: "▼"; position: absolute; top: -5px; left: -6px; color: var(--accent-red); font-size: 12px; }
+        .clip { position: absolute; height: 24px; top: 4px; color: white; font-size: 10px; border-radius: 2px; padding: 0 5px; display: flex; align-items: center; overflow: hidden; cursor: grab; box-sizing: border-box; }
+        .clip.selected { border: 2px solid white; outline: 2px solid var(--selection-blue); z-index: 50; }
+        .clip-video { background: #2ecc71; } .clip-text { background: #3498db; } .clip-image { background: #9b59b6; } .clip-shape { background: #e67e22; }
+        #export-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9999; color: white; flex-direction: column; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+
+<div id="export-overlay">
+    <h2>動画を書き出し中... <span id="export-progress">0%</span></h2>
+</div>
+
+<div class="container">
+    <div class="menu-bar">
+        <div class="menu-item-root" onclick="toggleMenu(this)">ファイル(F)
+            <div class="dropdown">
+                <div class="dropdown-item" onclick="triggerInput()">メディアを追加</div>
+                <div class="dropdown-item" onclick="saveProjectFile()">プロジェクトを保存(.json)</div>
+                <div class="dropdown-item" onclick="triggerImport()">プロジェクトを読み込む</div>
+                <div class="dropdown-item" onclick="exportVideo()" style="color:red; font-weight:bold;">動画書き出し(mp4)</div>
+            </div>
+        </div>
+        <div class="menu-item-root" onclick="toggleMenu(this)">表示(V)
+            <div class="dropdown">
+                <div class="dropdown-item" onclick="setResolution(1920, 1080)">解像度：16:9 (1920x1080)</div>
+                <div class="dropdown-item" onclick="setResolution(1080, 1920)">解像度：9:16 (1080x1920)</div>
+                <div class="dropdown-item" onclick="setZoom(0.5)">プレビュー: 50%</div>
+                <div class="dropdown-item" onclick="setZoom(1.0)">プレビュー: 100%</div>
+                <div class="dropdown-item" onclick="setZoom('fit')">プレビュー: フィット</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-section">
+        <div class="preview-area">
+            <canvas id="canvas" width="1920" height="1080"></canvas>
+            <div class="preview-controls">
+                <button onclick="togglePlay()" id="play-btn">▶ 再生</button>
+                <span id="time-display" style="font-family: monospace; font-size: 14px;">00:00:00.00</span>
+                <span id="max-time-display" style="font-size:12px; color:#666;">/ 00:00:00.00</span>
+            </div>
+            <div class="sub-toolbar">
+                <div class="st-btn" onclick="addTextClip()">テキスト</div>
+                <div class="st-btn" onclick="addShapeClip()">図形</div>
+                <div class="st-btn" onclick="triggerInput()">メディア</div>
+                <div class="st-btn" style="background:#fff3cd" onclick="splitClip()">分割</div>
+                <div class="st-btn" onclick="copyClip()">コピー</div>
+                <div class="st-btn" onclick="pasteClip()">貼付</div>
+                <div class="st-btn" style="color:red" onclick="deleteSelected()">削除</div>
+            </div>
+        </div>
+        
+        <div class="property-panel">
+            <div id="no-selection-msg" style="padding:20px; color:#999; text-align:center;">クリップを選択</div>
+            <div id="prop-ui" style="display:none;">
+                <div class="prop-header">基本座標</div><div class="prop-content">
+                    <div class="prop-row"><div class="prop-label">位置 X, Y</div><div class="prop-input-wrap">
+                        <input type="number" id="p-x" oninput="uP()"> <input type="number" id="p-y" oninput="uP()">
+                    </div></div>
+                    <div class="prop-row"><div class="prop-label">拡大率</div><div class="prop-input-wrap"><input type="number" id="p-scale" step="0.1" oninput="uP()"></div></div>
+                </div>
+                <div class="prop-header">装飾</div><div class="prop-content">
+                    <div class="prop-row"><div class="prop-label">色</div><div class="prop-input-wrap">
+                        <input type="color" id="p-color" oninput="uP()">
+                    </div></div>
+                    <div class="prop-row"><div class="prop-label">フェードイン</div><div class="prop-input-wrap"><input type="number" id="p-fadein" step="0.1" oninput="uP()"></div></div>
+                    <div class="prop-row"><div class="prop-label">フェードアウト</div><div class="prop-input-wrap"><input type="number" id="p-fadeout" step="0.1" oninput="uP()"></div></div>
+                </div>
+                <div id="shape-section" style="display:none;"><div class="prop-header">図形設定</div><div class="prop-content">
+                    <select id="p-shape" onchange="uP()" style="width:100%;">
+                        <option value="rect">四角形</option><option value="circle">円形</option><option value="triangle">三角形</option>
+                        <option value="star">星型</option><option value="arrow">矢印</option><option value="bubble">吹き出し</option>
+                        <option value="hex">六角形</option>
+                    </select>
+                </div></div>
+                <div id="text-section" style="display:none;"><div class="prop-header">テキスト</div><div class="prop-content">
+                    <select id="p-font" onchange="uP()" style="width:100%; margin-bottom:5px;">
+                        <option value="'Noto Sans JP'">Noto Sans</option>
+                        <option value="'Dela Gothic One'">デラゴシック</option>
+                        <option value="'Mochiy Pop One'">モチポップ</option>
+                        <option value="'DotGothic16'">ドット風</option>
+                        <option value="'Reggae One'">レゲエ風</option>
+                        <option value="'Potta One'">ポッタ</option>
+                        <option value="'Stick'">ステック</option>
+                        <option value="'Train One'">トレイン</option>
+                        <option value="'Kaisei Tokumin'">和風特明</option>
+                        <option value="'Yuji Syuku'">悠治縮</option>
+                        <option value="'Sawarabi Mincho'">さわらび明朝</option>
+                        <option value="'Hachi Maru Pop'">はちまるポップ</option>
+                    </select>
+                    <textarea id="p-text" style="width:100%; height:60px;" oninput="uP()"></textarea>
+                </div></div>
+                <div class="prop-header">再生設定</div><div class="prop-content">
+                    <div class="prop-row"><div class="prop-label">倍速</div><div class="prop-input-wrap"><input type="number" id="p-speed" step="0.1" oninput="uP()"></div></div>
+                    <div class="prop-row"><div class="prop-label">音量(%)</div><div class="prop-input-wrap"><input type="number" id="p-volume" oninput="uP()"></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="timeline-section" onwheel="handleWheel(event)">
+        <div class="timeline-scroll-container" id="timeline-scroll">
+            <div class="timeline-content" id="timeline-content">
+                <div id="playhead-container"><div class="playhead-line"></div></div>
+                <div class="time-ruler" style="margin-left:100px; height:26px; border-bottom:1px solid #ccc; background:#eee;"></div>
+                <div id="layers-container"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<input type="file" id="media-input" style="display:none" onchange="addFileClip(event)">
+<input type="file" id="project-import" style="display:none" accept=".json" onchange="loadProjectFile(event)">
+
+<script>
+    const canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d');
+    const scrollContainer = document.getElementById('timeline-scroll'), timelineContent = document.getElementById('timeline-content');
+    const playhead = document.getElementById('playhead-container'), timeDisplay = document.getElementById('time-display');
+
+    let clips = [], currentTime = 0, isPlaying = false, selectedClipId = null;
+    let draggingClip = null, isDraggingPrev = false, isResizingPrev = false, isMovingPlayhead = false;
+    let dragOffsetX = 0, dragOffsetY = 0, lastTimestamp = 0, longPressTimer = null, clipClipboard = null, isExporting = false;
+
+    function handleWheel(e) { e.preventDefault(); scrollContainer.scrollLeft += e.deltaY; }
+    function setResolution(w, h) { canvas.width = w; canvas.height = h; renderPreview(); }
+    function findEmptyLayer(startPx, durPx, excludeId = null) {
+        for (let l = 0; l < 12; l++) {
+            if (!clips.some(c => c.id !== excludeId && c.layer === l && (startPx < c.start + (c.duration/c.speed)*100 && startPx + durPx > c.start))) return l;
+        }
+        return 0;
+    }
+
+    function renderPreview() {
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        clips.sort((a,b) => a.layer - b.layer).forEach(clip => {
+            const start = (clip.start - 100) / 100, dur = clip.duration / clip.speed, elapsed = currentTime - start;
+            if (currentTime >= start && currentTime <= start + dur) {
+                let opacity = 1;
+                if (clip.fadein > 0 && elapsed < clip.fadein) opacity = elapsed / clip.fadein;
+                if (clip.fadeout > 0 && elapsed > (dur - clip.fadeout)) opacity = (dur - elapsed) / clip.fadeout;
+
+                const size = getClipSize(clip);
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+                ctx.translate(canvas.width/2 + clip.x, canvas.height/2 + clip.y);
+                ctx.scale(clip.scale, clip.scale);
+
+                if (clip.type === 'video' && clip.element) {
+                    clip.element.currentTime = (elapsed * clip.speed) + clip.offset;
+                    ctx.drawImage(clip.element, -size.w/2, -size.h/2, size.w, size.h);
+                } else if (clip.type === 'image' && clip.element) {
+                    ctx.drawImage(clip.element, -size.w/2, -size.h/2, size.w, size.h);
+                } else if (clip.type === 'text') {
+                    ctx.fillStyle = clip.color || '#ffffff'; ctx.font=`100px ${clip.fontFamily}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+                    ctx.fillText(clip.text, 0, 0);
+                } else if (clip.type === 'shape') {
+                    ctx.fillStyle = clip.color || '#e67e22'; drawShape(clip.shapeType);
+                }
+
+                if (!isExporting && clip.id === selectedClipId) {
+                    ctx.strokeStyle='#3498db'; ctx.lineWidth=5/clip.scale; ctx.strokeRect(-size.w/2, -size.h/2, size.w, size.h);
+                }
+                ctx.restore();
+            }
+        });
+    }
+
+    function drawShape(type) {
+        ctx.beginPath();
+        if (type === 'circle') ctx.arc(0, 0, 100, 0, Math.PI*2);
+        else if (type === 'triangle') { ctx.moveTo(0,-100); ctx.lineTo(100,100); ctx.lineTo(-100,100); }
+        else if (type === 'star') { for(let i=0;i<10;i++){ let r=i%2?40:100; ctx.lineTo(Math.cos(i*Math.PI/5-Math.PI/2)*r, Math.sin(i*Math.PI/5-Math.PI/2)*r); } }
+        else if (type === 'arrow') { ctx.moveTo(-100,-40); ctx.lineTo(20,-40); ctx.lineTo(20,-80); ctx.lineTo(100,0); ctx.lineTo(20,80); ctx.lineTo(20,40); ctx.lineTo(-100,40); }
+        else if (type === 'bubble') { ctx.roundRect(-100,-80,200,140,20); ctx.moveTo(-30,60); ctx.lineTo(-50,90); ctx.lineTo(-10,60); }
+        else if (type === 'hex') { for(let i=0;i<6;i++) ctx.lineTo(Math.cos(i*Math.PI/3)*100, Math.sin(i*Math.PI/3)*100); }
+        else ctx.rect(-100,-100,200,200);
+        ctx.closePath(); ctx.fill();
+    }
+
+    function getClipSize(clip) {
+        if (clip.type === 'video' || clip.type === 'image') return { w: clip.element?.videoWidth || clip.element?.width || 400, h: clip.element?.videoHeight || clip.element?.height || 300 };
+        if (clip.type === 'text') { ctx.font = `100px ${clip.fontFamily}`; return { w: ctx.measureText(clip.text).width || 100, h: 100 }; }
+        return { w: 200, h: 200 };
+    }
+
+    window.addEventListener('mousedown', (e) => {
+        const pos = {x: e.clientX, y: e.clientY};
+        if (e.target.id === 'canvas') {
+            const clip = clips.find(c => c.id === selectedClipId); if (!clip) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = (pos.x - rect.left) * (canvas.width/rect.width) - canvas.width/2;
+            const my = (pos.y - rect.top) * (canvas.height/rect.height) - canvas.height/2;
+            const size = getClipSize(clip);
+            if (Math.abs(mx - (clip.x + (size.w*clip.scale)/2)) < 30) isResizingPrev = true;
+            else { isDraggingPrev = true; dragOffsetX = mx - clip.x; dragOffsetY = my - clip.y; }
+        } else {
+            const cEl = e.target.closest('.clip'); const r = timelineContent.getBoundingClientRect();
+            if (cEl) {
+                draggingClip = clips.find(c => c.id === parseInt(cEl.dataset.id));
+                dragOffsetX = (pos.x - r.left) - (draggingClip.start - 100);
+                selectClip(draggingClip.id);
+            } else if (e.target.closest('.timeline-content')) {
+                syncUI((pos.x - r.left - 100) / 100);
+                longPressTimer = setTimeout(() => { isMovingPlayhead = true; }, 400); 
+            }
+        }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (isDraggingPrev || isResizingPrev) {
+            const clip = clips.find(c => c.id === selectedClipId); const rect = canvas.getBoundingClientRect();
+            const mx = (e.clientX - rect.left) * (canvas.width/rect.width) - canvas.width/2;
+            const my = (e.clientY - rect.top) * (canvas.height/rect.height) - canvas.height/2;
+            if (isDraggingPrev) { clip.x = mx - dragOffsetX; clip.y = my - dragOffsetY; }
+            if (isResizingPrev) { clip.scale = Math.max(0.1, (mx - clip.x) / (getClipSize(clip).w/2)); }
+            uPUI(); renderPreview();
+        }
+        if (draggingClip) {
+            const r = timelineContent.getBoundingClientRect(); let nextStart = Math.max(100, (e.clientX - r.left) - dragOffsetX + 100);
+            let nextLayer = draggingClip.layer;
+            document.querySelectorAll('.layer-row').forEach((row, i) => { if (e.clientY >= row.getBoundingClientRect().top && e.clientY <= row.getBoundingClientRect().bottom) nextLayer = i; });
+            if (!clips.some(c => c.id !== draggingClip.id && c.layer === nextLayer && (nextStart < c.start + (c.duration/c.speed)*100 && nextStart + (draggingClip.duration/draggingClip.speed)*100 > c.start))) {
+                draggingClip.start = nextStart; draggingClip.layer = nextLayer;
+            }
+            renderTimeline();
+        }
+        if (isMovingPlayhead) { syncUI((e.clientX - timelineContent.getBoundingClientRect().left - 100) / 100); }
+    });
+
+    window.addEventListener('mouseup', () => { clearTimeout(longPressTimer); draggingClip = isDraggingPrev = isResizingPrev = isMovingPlayhead = false; autoSave(); });
+
+    function selectClip(id) {
+        selectedClipId = id; const clip = clips.find(c => c.id === id);
+        document.getElementById('prop-ui').style.display = clip ? 'block' : 'none';
+        document.getElementById('no-selection-msg').style.display = clip ? 'none' : 'block';
+        document.getElementById('text-section').style.display = clip?.type === 'text' ? 'block' : 'none';
+        document.getElementById('shape-section').style.display = clip?.type === 'shape' ? 'block' : 'none';
+        if (clip) uPUI(); renderTimeline(); renderPreview();
+    }
+
+    function uP() {
+        const c = clips.find(x => x.id === selectedClipId); if(!c) return;
+        c.x = parseFloat(document.getElementById('p-x').value); c.y = parseFloat(document.getElementById('p-y').value);
+        c.scale = parseFloat(document.getElementById('p-scale').value); c.speed = parseFloat(document.getElementById('p-speed').value);
+        c.volume = parseFloat(document.getElementById('p-volume').value); c.color = document.getElementById('p-color').value;
+        c.fadein = parseFloat(document.getElementById('p-fadein').value); c.fadeout = parseFloat(document.getElementById('p-fadeout').value);
+        if(c.type === 'text') { c.text = document.getElementById('p-text').value; c.fontFamily = document.getElementById('p-font').value; }
+        if(c.type === 'shape') { c.shapeType = document.getElementById('p-shape').value; }
+        renderTimeline(); renderPreview();
+    }
+
+    function uPUI() {
+        const c = clips.find(x => x.id === selectedClipId); if(!c) return;
+        document.getElementById('p-x').value = Math.round(c.x); document.getElementById('p-y').value = Math.round(c.y);
+        document.getElementById('p-scale').value = c.scale.toFixed(2); document.getElementById('p-speed').value = c.speed;
+        document.getElementById('p-volume').value = c.volume; document.getElementById('p-color').value = c.color || '#ffffff';
+        document.getElementById('p-fadein').value = c.fadein || 0; document.getElementById('p-fadeout').value = c.fadeout || 0;
+        if(c.type === 'text') { document.getElementById('p-text').value = c.text; document.getElementById('p-font').value = c.fontFamily; }
+        if(c.type === 'shape') { document.getElementById('p-shape').value = c.shapeType; }
+    }
+
+    function splitClip() {
+        const c = clips.find(x => x.id === selectedClipId); if(!c) return;
+        const st = currentTime - (c.start-100)/100; if(st <= 0.1 || st >= c.duration/c.speed - 0.1) return;
+        const n = JSON.parse(JSON.stringify(c)); n.id = Date.now(); n.start = currentTime*100+100;
+        n.duration = (c.duration/c.speed - st)*c.speed; n.offset = c.offset + st*c.speed;
+        c.duration = st*c.speed; if(c.element) n.element = c.element;
+        n.layer = findEmptyLayer(n.start, (n.duration/n.speed)*100); clips.push(n); selectClip(n.id);
+    }
+    function copyClip() { const c = clips.find(x => x.id === selectedClipId); if(c) clipClipboard = JSON.stringify(c); }
+    function pasteClip() { if(!clipClipboard) return; const n = JSON.parse(clipClipboard); n.id = Date.now(); n.start = currentTime*100+100; n.layer = findEmptyLayer(n.start, (n.duration/n.speed)*100); clips.push(n); selectClip(n.id); }
+    function deleteSelected() { clips = clips.filter(c => c.id !== selectedClipId); selectClip(null); }
+    function setZoom(z) { document.getElementById('canvas').style.transform = z==='fit' ? 'scale(0.4)' : `scale(${z})`; }
+    function autoSave() { localStorage.setItem('ymm4_v4_save', JSON.stringify(clips.map(c => ({...c, element:null})))); }
+    function saveProjectFile() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(clips.map(c=>({...c,element:null})))], {type:'application/json'})); a.download = 'project.json'; a.click(); }
+    function triggerImport() { document.getElementById('project-import').click(); }
+    function loadProjectFile(e) { const reader = new FileReader(); reader.onload = (ev) => { clips = JSON.parse(ev.target.result); renderTimeline(); syncUI(0); }; reader.readAsText(e.target.files[0]); }
+    function addTextClip() { const id=Date.now(), s=currentTime*100+100; clips.push({id, type:'text', text:'テキスト', color:'#ffffff', fontFamily:"'Noto Sans JP'", layer:findEmptyLayer(s, 500), start:s, duration:5, x:0, y:0, scale:1, speed:1, offset:0, volume:100, fadein:0.5, fadeout:0.5}); selectClip(id); }
+    function addShapeClip() { const id=Date.now(), s=currentTime*100+100; clips.push({id, type:'shape', shapeType:'rect', color:'#e67e22', layer:findEmptyLayer(s, 500), start:s, duration:5, x:0, y:0, scale:1, speed:1, offset:0, volume:100, fadein:0, fadeout:0}); selectClip(id); }
+    function triggerInput() { document.getElementById('media-input').click(); }
+    function addFileClip(ev) { const f = ev.target.files[0]; if(!f) return; const url = URL.createObjectURL(f), id = Date.now(), type = f.type.startsWith('video/') ? 'video' : 'image'; const el = type === 'video' ? document.createElement('video') : new Image(); el.src = url; el.onload = el.onloadedmetadata = () => { const s = currentTime*100+100; clips.push({id, type, element:el, layer:findEmptyLayer(s, (el.duration||5)*100), start:s, duration:el.duration||5, offset:0, x:0, y:0, scale:1, speed:1, volume:100}); selectClip(id); }; }
+
+    async function exportVideo() {
+        isExporting = true; document.getElementById('export-overlay').style.display = 'flex';
+        const stream = canvas.captureStream(30); const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', bitsPerSecond: 12000000 });
+        const chunks = []; recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, {type:'video/mp4'})); a.download = 'output.mp4'; a.click(); document.getElementById('export-overlay').style.display = 'none'; isExporting = false; renderPreview(); };
+        const max = Math.max(...clips.map(c => (c.start-100)/100 + c.duration/c.speed)); currentTime = 0; recorder.start();
+        const itv = setInterval(() => { currentTime += 1/30; syncUI(currentTime); if(currentTime >= max) { clearInterval(itv); recorder.stop(); } }, 10);
+    }
+
+    function renderTimeline() {
+        document.querySelectorAll('.track').forEach(t => t.innerHTML = '');
+        clips.forEach(c => {
+            const el = document.createElement('div'); el.className = `clip clip-${c.type} ${c.id === selectedClipId ? 'selected' : ''}`;
+            el.dataset.id = c.id; el.style.left = (c.start - 100) + 'px'; el.style.width = ((c.duration / c.speed) * 100) + 'px';
+            el.innerText = c.type === 'text' ? c.text : (c.type === 'shape' ? c.shapeType : c.type.toUpperCase());
+            document.getElementById(`track-${c.layer}`).appendChild(el);
+        });
+    }
+
+    function syncUI(t) { currentTime = Math.max(0, t); playhead.style.left = (currentTime * 100 + 100) + "px"; timeDisplay.innerText = formatTime(currentTime); renderPreview(); }
+    function formatTime(s) { const m=Math.floor(s/60), sec=Math.floor(s%60), ms=Math.floor((s%1)*100); return `${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}.${ms.toString().padStart(2,'0')}`; }
+    function togglePlay() { isPlaying = !isPlaying; document.getElementById('play-btn').innerText = isPlaying ? "┃┃ 停止" : "▶ 再生"; if(isPlaying) { lastTimestamp = performance.now(); requestAnimationFrame(mainLoop); } }
+    function mainLoop(ts) { if(!isPlaying) return; syncUI(currentTime + (ts - lastTimestamp)/1000); lastTimestamp = ts; requestAnimationFrame(mainLoop); }
+    function toggleMenu(el) { document.querySelectorAll('.menu-item-root').forEach(m=>m!==el&&m.classList.remove('active')); el.classList.toggle('active'); }
+
+    for (let i = 0; i < 12; i++) document.getElementById('layers-container').innerHTML += `<div class="layer-row"><div class="layer-name">Layer ${i}</div><div class="track" id="track-${i}"></div></div>`;
+    const saved = localStorage.getItem('ymm4_v4_save'); if(saved) { clips = JSON.parse(saved); renderTimeline(); }
+    syncUI(0);
+</script>
+</body>
+</html>
